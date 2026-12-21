@@ -3,6 +3,8 @@ package com.jarves.mh.runtime
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * Launches OpenCode inside the installed Ubuntu guest using the same PRoot
@@ -27,6 +29,7 @@ internal class OpenCodeProotLauncher(private val installer: RuntimeInstaller) {
         try {
             process.inputStream.bufferedReader().use { reader ->
                 while (true) {
+                    currentCoroutineContext().ensureActive()
                     val line = reader.readLine() ?: break
                     onLine(line)
                 }
