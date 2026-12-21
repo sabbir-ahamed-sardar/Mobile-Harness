@@ -20,6 +20,13 @@ class OpenCodeCliCommandTest {
         )
     }
 
+    @Test fun jsonRunPreservesPromptAndModelArguments() {
+        assertEquals(
+            listOf("/root/.local/bin/opencode", "run", "--format", "json", "--model", "openai/gpt-4.1", "Hello"),
+            OpenCodeCli.runJsonCommand("Hello", "openai/gpt-4.1"),
+        )
+    }
+
     @Test fun blankPromptIsRejected() {
         assertThrows(IllegalArgumentException::class.java) {
             OpenCodeCli.runCommand("  ")
