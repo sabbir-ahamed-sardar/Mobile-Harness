@@ -10,7 +10,7 @@ internal class OpenCodeAccountService(
         capture(workspace, OpenCodeCli.authListCommand())
 
     suspend fun availableModels(workspace: File, provider: String? = null): List<String> =
-        capture(workspace, OpenCodeCli.modelsCommand(provider))
+        OpenCodeModelCatalog.parse(capture(workspace, OpenCodeCli.modelsCommand(provider)))
 
     private suspend fun capture(workspace: File, command: List<String>): List<String> {
         require(workspace.isDirectory) { "Workspace directory is missing" }
