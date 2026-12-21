@@ -117,6 +117,7 @@ import com.jarves.mh.runtime.RuntimeInstaller
 import com.jarves.mh.ui.theme.PocketBlue
 import com.jarves.mh.ui.theme.PocketOrange
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 private data class KeyConnectionStatus(
     val message: String,
@@ -2324,6 +2325,7 @@ private fun OpenCodeInstallerCard() {
     var progress by remember { mutableStateOf("OpenCode CLI is not installed") }
     val discovery = remember(installer) { OpenCodeAccountService(OpenCodeProotLauncher(installer)) }
     var accounts by remember { mutableStateOf<List<String>>(emptyList()) }
+    var loginOutput by remember { mutableStateOf("") }
     var discoveredModels by remember { mutableStateOf<List<String>>(emptyList()) }
     var modelFilter by remember { mutableStateOf("All") }
     val modelPreferences = remember(context) { context.getSharedPreferences("opencode_model_selection", android.content.Context.MODE_PRIVATE) }
@@ -2396,7 +2398,46 @@ private fun OpenCodeInstallerCard() {
                     }
                 }
                 selectedModel?.let { Text("Selected model: $it", style = MaterialTheme.typography.bodySmall) }
-                Text("To sign in, run 'opencode auth login' in the Ubuntu terminal.",
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            loginOutput = "Starting OpenCode authentication…"
+                            try {
+                                val workspace = context.filesDir.resolve("opencode-discovery").apply { mkdirs() }
+                                val output = mutableListOf<String>()
+                                val exitCode = withTimeout(90_000L) {
+                                    OpenCodeProotLauncher(installer).run(
+                                        com.jarves.mh.runtime.RuntimeLaunchConfig(
+                                            com.jarves.mh.runtime.OpenCodeCli.loginCommand().first(),
+                                            com.jarves.mh.runtime.OpenCodeCli.loginCommand().drop(1),
+                                            emptyMap(),
+                                        ),
+                                        workspace,
+                                    ) { line ->
+                                        if (line.isNotBlank()) {
+                                            output += line.take(500)
+                                            loginOutput = output.takeLast(8).joinToString("\\n")
+                                        }
+                                    }
+                                }
+                                loginOutput = output.takeLast(8).joinToString("\\n") +
+                                    if (exitCode == 0) "\\nLogin command finished. Refresh accounts to verify." else "\\nLogin exited: $exitCode"
+                            } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                                loginOutput += "\\nLogin needs interactive terminal input. Open Ubuntu Terminal and run opencode auth login."
+                            } catch (error: Exception) {
+                                loginOutput = error.message ?: "Unable to start OpenCode login"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                ) { Text("Sign in to OpenCode") }
+                if (loginOutput.isNotBlank()) {
+                    Text(loginOutput, style = MaterialTheme.typography.bodySmall)
+                }
+                Text("If the provider asks for interactive input, finish login in Ubuntu Terminal with opencode auth login.",
                     style = MaterialTheme.typography.bodySmall)
                 Text("Paid models require verified pricing data. This model selection is a UI preview; chat routing is not wired yet.",
                     style = MaterialTheme.typography.bodySmall)
