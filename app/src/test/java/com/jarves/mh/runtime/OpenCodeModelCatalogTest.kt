@@ -28,4 +28,23 @@ class OpenCodeModelCatalogTest {
             OpenCodeModelCatalog.parse(listOf("gpt-5", "../model", "a/b c", "--help")),
         )
     }
+    @Test
+    fun explicitlyFreeModelsAreRecognizedWithoutGuessingPaidStatus() {
+        assertEquals(OpenCodeModelCost.FREE, OpenCodeModelPricing.classify("openrouter/example:free"))
+        assertEquals(OpenCodeModelCost.FREE, OpenCodeModelPricing.classify("opencode/example-free"))
+        assertEquals(OpenCodeModelCost.UNKNOWN, OpenCodeModelPricing.classify("opencode/example"))
+        assertEquals(OpenCodeModelCost.PAID, OpenCodeModelPricing.classify("opencode/example", OpenCodeModelCost.PAID))
+    }
+
+    @Test
+    fun costFilterSupportsFreePaidAndUnknown() {
+        val models = listOf("openrouter/example:free", "opencode/paid", "opencode/unspecified")
+        val prices = mapOf("opencode/paid" to OpenCodeModelCost.PAID)
+        assertEquals(listOf("openrouter/example:free"),
+            OpenCodeModelPricing.filter(models, OpenCodeModelCost.FREE, prices))
+        assertEquals(listOf("opencode/paid"),
+            OpenCodeModelPricing.filter(models, OpenCodeModelCost.PAID, prices))
+        assertEquals(listOf("opencode/unspecified"),
+            OpenCodeModelPricing.filter(models, OpenCodeModelCost.UNKNOWN, prices))
+    }
 }
