@@ -1,0 +1,42 @@
+package com.jarves.mh.runtime
+
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Launches OpenCode inside the installed Ubuntu guest using the same PRoot
+ * process infrastructure as existing agents. Never executes guest binaries
+ * directly in Android's host namespace.
+ */
+internal class OpenCodeProotLauncher(private val installer: RuntimeInstaller) {
+    suspend fun run(
+        config: RuntimeLaunchConfig,
+        workspace: File,
+        onLine: suspend (String) -> Unit,
+    ): Int = withContext(Dispatchers.IO) {
+        val installed = installer.installedRuntime()
+        val process = installer.process(
+            proot = installed.proot,
+            rootfs = installed.rootfs,
+            workspace = workspace,
+            environment = config.environment,
+            guestCommand = listOf(config.executable) + config.arguments,
+            guestWorkspacePath = "/workspace",
+        )
+        try {
+            process.inputStream.bufferedReader().use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    onLine(line)
+                }
+            }
+            process.waitFor()
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+        }
+    }
+
+    fun session(): OpenCodeChatSession =
+        OpenCodeChatSession { config, workspace, onLine -> run(config, workspace, onLine) }
+}
