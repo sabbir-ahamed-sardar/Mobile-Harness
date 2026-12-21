@@ -2388,7 +2388,7 @@ internal fun OpenCodeAccountCard() {
             )
             Text(progress, style = MaterialTheme.typography.bodySmall)
             if (installed) {
-                Text("Add an API key to OpenCode’s Ubuntu credential file. Existing accounts are preserved. OAuth uses Ubuntu Terminal: opencode auth login.")
+                Text("Add an API key to OpenCode’s Ubuntu credential file. Existing accounts are preserved. OAuth uses Ubuntu Terminal: /root/.local/bin/opencode auth login.")
                 OutlinedTextField(value = providerId, onValueChange = { providerId = it },
                     enabled = !busy, singleLine = true, label = { Text("Provider ID") })
                 OutlinedTextField(value = apiKey, onValueChange = { apiKey = it },

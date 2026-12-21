@@ -61,4 +61,29 @@ class OpenCodeIntegrationTest {
             workspace.deleteRecursively()
         }
     }
+
+    @Test fun readsLateOutputAndSplitUnicodeThroughChat() = runBlocking {
+        val dir = Files.createTempDirectory("guest-output").toFile()
+        val output = dir.resolve("stdout").apply { createNewFile() }
+        try {
+            val message = """{"type":"text","part":{"type":"text","text":"বাংলা"}}""".toByteArray()
+            val split = message.indexOfFirst { it < 0 } + 1
+            var poll = 0
+            val session = OpenCodeChatSession { _, _, emit ->
+                followOpenCodeOutput(output, {
+                    when (++poll) {
+                        2 -> output.appendBytes(message.copyOfRange(0, split))
+                        4 -> output.appendBytes(message.copyOfRange(split, message.size))
+                    }
+                    poll < 4
+                }, emit)
+                0
+            }
+            val chunks = mutableListOf<String>()
+            session.run(dir, "test", "fixture/selected") { chunks.add(it) }
+            assertEquals(listOf("বাংলা"), chunks)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

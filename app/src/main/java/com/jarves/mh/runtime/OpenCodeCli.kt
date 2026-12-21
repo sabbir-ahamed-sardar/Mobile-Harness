@@ -31,6 +31,6 @@ internal object OpenCodeCli {
         val selectedModel = model?.trim()?.takeIf(String::isNotEmpty)
         return listOf(executable, "run") +
             (selectedModel?.let { listOf("--model", it) } ?: emptyList()) +
-            listOf(prompt)
+            listOf(if (prompt.startsWith("-")) " $prompt" else prompt)
     }
 }

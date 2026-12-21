@@ -5,10 +5,43 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import java.io.ByteArrayOutputStream
+
+// NativeSpawnProcess redirects stdout/stderr to a growing file. EOF is temporary
+// until the guest exits. Decode only whole lines, including split UTF-8 sequences.
+internal suspend fun followOpenCodeOutput(
+    file: File, alive: () -> Boolean, onLine: suspend (String) -> Unit,
+) {
+    val bytes = ByteArray(16384)
+    val line = ByteArrayOutputStream()
+    while (!file.exists()) {
+        if (!alive() && !file.exists()) error("Missing OpenCode output")
+        delay(50)
+    }
+    file.inputStream().use { input ->
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val running = alive()
+            val count = input.read(bytes)
+            if (count < 0) {
+                if (!running) break
+                delay(50)
+                continue
+            }
+            for (index in 0 until count) {
+                if (bytes[index] == 10.toByte()) {
+                    onLine(line.toString("UTF-8").trimEnd('\r'))
+                    line.reset()
+                } else {
+                    check(line.size() < 8 * 1024 * 1024) { "OpenCode event too large" }
+                    line.write(bytes[index].toInt())
+                }
+            }
+        }
+        if (line.size() > 0) onLine(line.toString("UTF-8"))
+    }
+}
 
 /**
  * Launches OpenCode inside the installed Ubuntu guest using the same PRoot
@@ -31,30 +64,17 @@ internal class OpenCodeProotLauncher(private val installer: RuntimeInstaller, pr
             guestWorkspacePath = "/workspace",
             extraBinds = binds,
         )
-        // readLine() blocks in native I/O; cancellation must terminate the guest
-        // process to unblock the reader rather than waiting for another line.
-        val cancellationWatcher = CoroutineScope(currentCoroutineContext()).launch(
-            start = CoroutineStart.UNDISPATCHED,
-        ) {
-            try {
-                awaitCancellation()
-            } finally {
-                if (process.isAlive) process.destroyForcibly()
-            }
-        }
+        val output = (process as NativeSpawnProcess).outputFile
         try {
             process.outputStream.close()
-            process.inputStream.bufferedReader().use { reader ->
-                while (true) {
-                    currentCoroutineContext().ensureActive()
-                    val line = reader.readLine() ?: break
-                    onLine(line)
-                }
-            }
+            followOpenCodeOutput(output, { process.isAlive }, onLine)
             process.waitFor()
         } finally {
-            cancellationWatcher.cancel()
-            if (process.isAlive) process.destroyForcibly()
+            if (process.isAlive) {
+                process.destroyForcibly()
+                process.waitFor()
+            }
+            output.delete()
         }
     }
 
