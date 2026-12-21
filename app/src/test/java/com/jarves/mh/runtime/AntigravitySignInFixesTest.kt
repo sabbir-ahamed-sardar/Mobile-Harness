@@ -9,6 +9,14 @@ import org.junit.Test
 
 class AntigravitySignInFixesTest {
     @Test
+    fun `headless authentication check distinguishes success rejection and uncertainty`() {
+        assertEquals(AntigravitySignInCheck.SIGNED_IN, antigravitySignInCheck("Available models: gemini", 0))
+        assertEquals(AntigravitySignInCheck.SIGNED_OUT, antigravitySignInCheck("Authentication required", 1))
+        assertEquals(AntigravitySignInCheck.UNKNOWN, antigravitySignInCheck("Network connection timed out", 1))
+        assertEquals(AntigravitySignInCheck.SIGNED_OUT, antigravitySignInCheck("Please sign in", 0))
+    }
+
+    @Test
     fun knownOlderAntigravityVersionsReceiveThePinnedUpdate() {
         org.junit.Assert.assertTrue(isBelowAntigravityMinimum("1.1.27"))
         org.junit.Assert.assertTrue(isBelowAntigravityMinimum("1.5.9"))
