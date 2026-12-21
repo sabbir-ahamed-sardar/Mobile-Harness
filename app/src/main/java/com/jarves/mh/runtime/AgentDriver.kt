@@ -60,6 +60,7 @@ class AgentRegistry(drivers: List<AgentDriver>) {
             claude: RuntimeBridge,
             deepSeek: RuntimeBridge,
             antigravity: RuntimeBridge,
+            openCode: RuntimeBridge,
         ) = AgentRegistry(
             listOf(
                 BuiltInAgentDriver(
@@ -84,6 +85,11 @@ class AgentRegistry(drivers: List<AgentDriver>) {
                         AgentCapability.RESUME,
                         AgentCapability.INTERACTIVE_APPROVALS,
                     ),
+                ),
+                BuiltInAgentDriver(
+                    AgentKind.OPENCODE,
+                    openCode,
+                    setOf(AgentCapability.ACCOUNT_LOGIN, AgentCapability.MODEL_PICKER),
                 ),
                 BuiltInAgentDriver(
                     AgentKind.ANTIGRAVITY,
