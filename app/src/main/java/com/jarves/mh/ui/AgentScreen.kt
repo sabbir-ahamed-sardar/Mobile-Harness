@@ -2338,7 +2338,7 @@ private fun OpenCodeInstallerCard() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("OpenCode CLI", style = MaterialTheme.typography.titleMedium)
             Text(
-                if (installed) "Installed — chat integration is coming next"
+                if (installed) "Installed — OpenCode account and model controls"
                 else "Install OpenCode in the shared Ubuntu runtime",
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -2418,14 +2418,14 @@ private fun OpenCodeInstallerCard() {
                                     ) { line ->
                                         if (line.isNotBlank()) {
                                             output += line.take(500)
-                                            loginOutput = output.takeLast(8).joinToString("\\n")
+                                            loginOutput = output.takeLast(8).joinToString("\n")
                                         }
                                     }
                                 }
-                                loginOutput = output.takeLast(8).joinToString("\\n") +
-                                    if (exitCode == 0) "\\nLogin command finished. Refresh accounts to verify." else "\\nLogin exited: $exitCode"
+                                loginOutput = output.takeLast(8).joinToString("\n") +
+                                    if (exitCode == 0) "\nLogin command finished. Refresh accounts to verify." else "\nLogin exited: $exitCode"
                             } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
-                                loginOutput += "\\nLogin needs interactive terminal input. Open Ubuntu Terminal and run opencode auth login."
+                                loginOutput += "\nLogin needs interactive terminal input. Open Ubuntu Terminal and run opencode auth login."
                             } catch (error: Exception) {
                                 loginOutput = error.message ?: "Unable to start OpenCode login"
                             } finally {
@@ -2439,7 +2439,7 @@ private fun OpenCodeInstallerCard() {
                 }
                 Text("If the provider asks for interactive input, finish login in Ubuntu Terminal with opencode auth login.",
                     style = MaterialTheme.typography.bodySmall)
-                Text("Paid models require verified pricing data. This model selection is a UI preview; chat routing is not wired yet.",
+                Text("Paid models require verified pricing data. Selected models are saved for chat runtime; verify routing with a real chat.",
                     style = MaterialTheme.typography.bodySmall)
             }
             Button(
