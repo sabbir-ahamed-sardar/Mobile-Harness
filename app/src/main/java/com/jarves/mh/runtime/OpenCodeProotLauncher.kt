@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Job
 
 /**
  * Launches OpenCode inside the installed Ubuntu guest using the same PRoot
@@ -26,6 +27,14 @@ internal class OpenCodeProotLauncher(private val installer: RuntimeInstaller) {
             guestCommand = listOf(config.executable) + config.arguments,
             guestWorkspacePath = "/workspace",
         )
+        // readLine() blocks in native I/O; cancellation must terminate the guest
+        // process to unblock the reader rather than waiting for another line.
+        val cancellationHandle = currentCoroutineContext()[Job]?.invokeOnCompletion(
+            onCancelling = true,
+            invokeImmediately = true,
+        ) {
+            if (process.isAlive) process.destroyForcibly()
+        }
         try {
             process.inputStream.bufferedReader().use { reader ->
                 while (true) {
@@ -36,6 +45,7 @@ internal class OpenCodeProotLauncher(private val installer: RuntimeInstaller) {
             }
             process.waitFor()
         } finally {
+            cancellationHandle?.dispose()
             if (process.isAlive) process.destroyForcibly()
         }
     }
