@@ -2423,7 +2423,11 @@ private fun OpenCodeInstallerCard() {
                                     }
                                 }
                                 loginOutput = output.takeLast(8).joinToString("\n") +
-                                    if (exitCode == 0) "\nLogin command finished. Refresh accounts to verify." else "\nLogin exited: $exitCode"
+                                    if (exitCode == 0) "\nLogin command finished. Checking connected providers…" else "\nLogin exited: $exitCode"
+                                if (exitCode == 0) {
+                                    accounts = discovery.authenticatedProviders(workspace)
+                                    progress = if (accounts.isNotEmpty()) "OpenCode account status refreshed" else "No authenticated providers found; check login in Ubuntu Terminal"
+                                }
                             } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
                                 loginOutput += "\nLogin needs interactive terminal input. Open Ubuntu Terminal and run opencode auth login."
                             } catch (error: Exception) {
