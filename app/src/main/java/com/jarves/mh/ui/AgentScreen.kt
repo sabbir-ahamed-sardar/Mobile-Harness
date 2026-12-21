@@ -2324,6 +2324,7 @@ private fun OpenCodeInstallerCard() {
     var accounts by remember { mutableStateOf<List<String>>(emptyList()) }
     var discoveredModels by remember { mutableStateOf<List<String>>(emptyList()) }
     var modelFilter by remember { mutableStateOf("All") }
+    var selectedModel by remember { mutableStateOf<String?>(null) }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -2378,9 +2379,18 @@ private fun OpenCodeInstallerCard() {
                     }
                 }
                 visibleModels.take(15).forEach { modelId ->
-                    Text(modelId, style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(
+                        onClick = { selectedModel = modelId },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text((if (selectedModel == modelId) "✓ " else "") + modelId,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                 }
-                Text("Paid models require verified pricing data. Model selection and login actions are not wired yet.",
+                selectedModel?.let { Text("Selected model: $it", style = MaterialTheme.typography.bodySmall) }
+                Text("To sign in, run 'opencode auth login' in the Ubuntu terminal.",
+                    style = MaterialTheme.typography.bodySmall)
+                Text("Paid models require verified pricing data. This model selection is a UI preview; chat routing is not wired yet.",
                     style = MaterialTheme.typography.bodySmall)
             }
             Button(
