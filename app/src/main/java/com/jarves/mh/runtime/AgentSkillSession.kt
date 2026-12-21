@@ -147,7 +147,7 @@ internal class AgentSkillSession private constructor(
                         val existing = File(runtime.rootfs, configPath.removePrefix("/"))
                             .takeIf(File::isFile)?.readText().orEmpty()
                         val file = File(staging, "opencode.json").apply {
-                            writeText(mergeMcpConfigs(existing, servers))
+                            writeText(mergeOpenCodeMcpConfigs(existing, servers))
                         }
                         binds += file to configPath
                         emptyList()
@@ -182,3 +182,26 @@ internal fun mergeMcpConfigs(existing: String, incoming: Map<String, JSONObject>
 
 internal fun deepSeekSkillMcp(name: String, server: JSONObject): String =
     deepSeekMcpOverlay(mapOf(name to checkNotNull(nativeMcpConfig(AgentKind.DEEPSEEK_HARNESS, server))))
+
+/** Convert generic MCP command configurations to OpenCode's native local-server format. */
+internal fun mergeOpenCodeMcpConfigs(
+    existing: String,
+    incoming: Map<String, JSONObject>,
+): String {
+    val config = if (existing.isBlank()) JSONObject() else JSONObject(existing)
+    val mcp = config.optJSONObject("mcp") ?: JSONObject()
+    for ((name, server) in incoming) {
+        require(!mcp.has(name)) { "The MCP server name $name is already in use." }
+        val command = server.getString("command")
+        val args = server.optJSONArray("args") ?: JSONArray()
+        val argv = JSONArray().put(command)
+        for (index in 0 until args.length()) argv.put(args.getString(index))
+        val native = JSONObject()
+            .put("type", "local")
+            .put("command", argv)
+        server.optJSONObject("env")?.let { native.put("environment", it) }
+        mcp.put(name, native)
+    }
+    config.put("mcp", mcp)
+    return config.toString(2)
+}
