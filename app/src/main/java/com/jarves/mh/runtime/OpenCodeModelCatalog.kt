@@ -8,7 +8,7 @@ package com.jarves.mh.runtime
 internal object OpenCodeModelCatalog {
     private val identifier = Regex("[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._:/+-]*")
 
-    private val ansiEscape = Regex("\\u001B\\[[0-?]*[ -/]*[@-~]")
+    private val ansiEscape = Regex("""\u001B\[[0-?]*[ -/]*[@-~]""")
 
     fun parse(lines: List<String>): List<String> =
         lines.asSequence()
