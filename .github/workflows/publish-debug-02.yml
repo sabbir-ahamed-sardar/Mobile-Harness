@@ -1,0 +1,152 @@
+name: Debugging 02 signed APK
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified fresh-install APK as debug-02
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-harness-debug-02
+  cancel-in-progress: false
+
+env:
+  SOURCE: 79cb3a11a91a88d79c88e60648693d0fb17c6eb4
+  APK: Mobile-Harness-Custom-Debug-02.apk
+
+jobs:
+  build:
+    if: github.repository == 'sabbir-ahamed-sardar/Mobile-Harness' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/custom-harness-agents-toolchains')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+          submodules: recursive
+      - name: Confirm reviewed feature revision
+        run: test "$(git rev-parse HEAD)" = "$SOURCE"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install build dependencies
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdk" --licenses >/dev/null || true
+          "$sdk" "platforms;android-36" "build-tools;35.0.0" "cmake;3.22.1" "ndk;28.2.13676358"
+      - name: Test and build without persistent signing credentials
+        run: |
+          bash ./gradlew :app:testOnlineDebugUnitTest :app:assembleOnlineDebug \
+            -PappVersionCode=13 -PappVersionName=1.0.12-debug02
+      - uses: actions/upload-artifact@v4
+        with:
+          name: intermediate-debug-02
+          path: app/build/outputs/apk/online/debug/app-online-debug.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: intermediate-debug-02
+          path: input
+      - name: Prepare isolated signing tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+      - name: Sign using the persistent key in memory
+        id: sign
+        env:
+          KEYSTORE: ${{ secrets.MH_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.MH_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MH_UPLOAD_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.MH_UPLOAD_KEY_PASSWORD }}
+        shell: python
+        run: |
+          import base64, hashlib, os, subprocess, sys
+
+          if not all(os.environ.get(k) for k in ("KEYSTORE", "STORE_PASS", "KEY_ALIAS", "KEY_PASS")):
+              sys.exit("Configure all four MH_UPLOAD signing secrets.")
+          fd = os.memfd_create("signing")
+          try:
+              key = base64.b64decode("".join(os.environ.pop("KEYSTORE").split()), validate=True)
+              with os.fdopen(fd, "wb", closefd=False) as stream:
+                  stream.write(key)
+              path = f"/proc/{os.getpid()}/fd/{fd}"
+              alias = os.environ.pop("KEY_ALIAS")
+              def tool(*args):
+                  result = subprocess.run(args, capture_output=True)
+                  if result.returncode:
+                      sys.exit("Signing tool failed. Check the keystore, alias and passwords privately.")
+                  return result.stdout
+              cert = tool("keytool", "-exportcert", "-keystore", path, "-alias", alias,
+                          "-storepass:env", "STORE_PASS")
+              if not cert:
+                  sys.exit("No certificate found.")
+              tool("apksigner", "sign", "--ks", path, "--ks-key-alias", alias,
+                   "--ks-pass", "env:STORE_PASS", "--key-pass", "env:KEY_PASS",
+                   "--v4-signing-enabled", "false", "--out", os.environ["APK"],
+                   "input/app-online-debug.apk")
+              with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                  print("expected=" + hashlib.sha256(cert).hexdigest(), file=out)
+          finally:
+              os.close(fd)
+      - name: Require exact package, version and single matching signer
+        id: verify
+        env:
+          EXPECTED: ${{ steps.sign.outputs.expected }}
+        run: |
+          set -euo pipefail
+          aapt dump badging "$APK" > "$RUNNER_TEMP/badging"
+          grep -q "^package: name='com[.]sabbir[.]mobileharness' versionCode='13' versionName='1[.]0[.]12-debug02'" "$RUNNER_TEMP/badging"
+          apksigner verify --print-certs "$APK" > "$RUNNER_TEMP/certs"
+          actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/certs")
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ && "$actual" == "$EXPECTED" ]]
+          digest=$(sha256sum "$APK" | cut -d ' ' -f1)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "$APK $(stat -c %s "$APK") bytes SHA-256 $digest signer $actual source $SOURCE" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-harness-custom-debug-02
+          path: ${{ env.APK }}
+          if-no-files-found: error
+
+  publish:
+    if: inputs.publish == true
+    needs: sign
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mobile-harness-custom-debug-02
+      - name: Create a new prerelease only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.sign.outputs.digest }}
+        run: |
+          set -euo pipefail
+          echo "$DIGEST  $APK" | sha256sum --check -
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/debug-02" --jq '.[].ref')
+          if grep -Fxq refs/tags/debug-02 <<< "$tags"; then
+            echo "debug-02 already exists" >&2
+            exit 1
+          fi
+          gh release create debug-02 "$APK" --repo "$GITHUB_REPOSITORY" --target "$SOURCE" \
+            --title "Mobile Harness Custom — Debugging 02" --prerelease \
+            --notes "Fresh install only. New persistent signer, incompatible with Debugging 01 updates. Preserve existing data. ARM64 test build, version 1.0.12-debug02 (13). Device runtime, OAuth and real provider accounts remain unverified. SHA-256 $DIGEST."
