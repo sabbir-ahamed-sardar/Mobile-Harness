@@ -192,6 +192,13 @@ internal fun mergeOpenCodeMcpConfigs(
     val mcp = config.optJSONObject("mcp") ?: JSONObject()
     for ((name, server) in incoming) {
         require(!mcp.has(name)) { "The MCP server name $name is already in use." }
+        val endpoint = server.optString("serverUrl").ifBlank { server.optString("url") }
+        if (endpoint.isNotBlank()) {
+            val remote = JSONObject().put("type", "remote").put("url", endpoint)
+            server.optJSONObject("headers")?.let { remote.put("headers", it) }
+            mcp.put(name, remote)
+            continue
+        }
         val command = server.getString("command")
         val args = server.optJSONArray("args") ?: JSONArray()
         val argv = JSONArray().put(command)

@@ -18,9 +18,14 @@ internal class OpenCodeChatSession(
     ) {
         require(workspace.isDirectory) { "Workspace directory is missing" }
         val config = OpenCodeLaunchConfig.chat(prompt, model)
+        var received = false
         val exitCode = launch(config, workspace) { line ->
-            OpenCodeEventParser.textFromLine(line)?.let { onText(it) }
+            check(runCatching { org.json.JSONObject(line).optString("type") }.getOrNull() != "error") {
+                "OpenCode reported an error. Check the selected model and account."
+            }
+            OpenCodeEventParser.textFromLine(line)?.let { received = true; onText(it) }
         }
         check(exitCode == 0) { "OpenCode exited with code $exitCode" }
+        check(received) { "OpenCode returned no text." }
     }
 }

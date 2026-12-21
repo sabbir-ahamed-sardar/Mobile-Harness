@@ -33,7 +33,7 @@ internal object OpenCodeModelSelection {
 }
 
 internal class OpenCodeRuntimeBridge(
-    context: Context,
+    private val context: Context,
     private val fileChanges: RuntimeBridge,
     private val installer: RuntimeInstaller = RuntimeInstaller(context),
 ) : RuntimeBridge {
@@ -69,15 +69,20 @@ internal class OpenCodeRuntimeBridge(
                 check(workspace.isDirectory || workspace.mkdirs()) {
                     "Cannot create project workspace"
                 }
-                OpenCodeProotLauncher(installer).session().run(
-                    workspace = workspace,
-                    prompt = prompt,
-                    model = OpenCodeModelSelection.resolve(
-                        modelPreferences.getString("model_id", null),
-                        provider.model,
-                    ),
-                    onText = { eventBus.emit(RuntimeEvent.AssistantDelta(id, it)) },
-                )
+                val model = checkNotNull(OpenCodeModelSelection.resolve(
+                    modelPreferences.getString("model_id", null), null,
+                )) { "Select a model in Agent → OpenCode before sending." }
+                AgentSkillSession.prepare(
+                    context, installer.installedRuntime(), com.jarves.mh.model.AgentKind.OPENCODE,
+                    projectId, workspace, "/workspace", selectedSkill,
+                ).use { skills ->
+                    OpenCodeProotLauncher(installer, skills?.binds.orEmpty()).session().run(
+                        workspace = workspace,
+                        prompt = skills?.prompt(prompt, selectedSkill) ?: prompt,
+                        model = model,
+                        onText = { eventBus.emit(RuntimeEvent.AssistantDelta(id, it)) },
+                    )
+                }
                 eventBus.emit(RuntimeEvent.SessionCompleted(id))
             } catch (cancelled: CancellationException) {
                 eventBus.emit(RuntimeEvent.SessionFailed(id, "Session cancelled"))

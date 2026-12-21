@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
  * process infrastructure as existing agents. Never executes guest binaries
  * directly in Android's host namespace.
  */
-internal class OpenCodeProotLauncher(private val installer: RuntimeInstaller) {
+internal class OpenCodeProotLauncher(private val installer: RuntimeInstaller, private val binds: List<Pair<File, String>> = emptyList()) {
     suspend fun run(
         config: RuntimeLaunchConfig,
         workspace: File,
@@ -29,6 +29,7 @@ internal class OpenCodeProotLauncher(private val installer: RuntimeInstaller) {
             environment = config.environment,
             guestCommand = listOf(config.executable) + config.arguments,
             guestWorkspacePath = "/workspace",
+            extraBinds = binds,
         )
         // readLine() blocks in native I/O; cancellation must terminate the guest
         // process to unblock the reader rather than waiting for another line.
@@ -42,6 +43,7 @@ internal class OpenCodeProotLauncher(private val installer: RuntimeInstaller) {
             }
         }
         try {
+            process.outputStream.close()
             process.inputStream.bufferedReader().use { reader ->
                 while (true) {
                     currentCoroutineContext().ensureActive()

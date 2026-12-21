@@ -118,6 +118,11 @@ import com.jarves.mh.ui.theme.PocketBlue
 import com.jarves.mh.ui.theme.PocketOrange
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.jarves.mh.runtime.OpenCodeCredentials
+import com.jarves.mh.runtime.OpenCodePrices
+import com.jarves.mh.runtime.displayLabel
 
 private data class KeyConnectionStatus(
     val message: String,
@@ -2322,15 +2327,60 @@ private fun OpenCodeInstallerCard() {
     val scope = rememberCoroutineScope()
     var installed by remember { mutableStateOf(installer.isOpenCodeInstalled()) }
     var busy by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf("OpenCode CLI is not installed") }
+    var progress by remember { mutableStateOf(if (installed) "Refresh to list accounts and models" else "OpenCode CLI is not installed") }
     val discovery = remember(installer) { OpenCodeAccountService(OpenCodeProotLauncher(installer)) }
     var accounts by remember { mutableStateOf<List<String>>(emptyList()) }
-    var loginOutput by remember { mutableStateOf("") }
+    var providerId by remember { mutableStateOf("opencode") }
+    var apiKey by remember { mutableStateOf("") }
+    var prices by remember { mutableStateOf<Map<String, OpenCodeModelCost>>(emptyMap()) }
     var discoveredModels by remember { mutableStateOf<List<String>>(emptyList()) }
     var modelFilter by remember { mutableStateOf("All") }
     var showAllModels by remember { mutableStateOf(false) }
     val modelPreferences = remember(context) { context.getSharedPreferences("opencode_model_selection", android.content.Context.MODE_PRIVATE) }
     var selectedModel by remember { mutableStateOf(modelPreferences.getString("model_id", null)) }
+    fun refresh(key: String? = null) {
+        if (busy) return
+        busy = true
+        val provider = providerId.trim()
+        apiKey = ""
+        scope.launch {
+            var added = false
+            try {
+                progress = "Checking local accounts…"
+                accounts = withContext(Dispatchers.IO) {
+                    val root = installer.installedRuntime().rootfs
+                    if (key != null) {
+                        OpenCodeCredentials.add(root, provider, key)
+                        added = true
+                    }
+                    OpenCodeCredentials.providers(root)
+                }
+                progress = "Looking up models and public prices…"
+                prices = emptyMap()
+                discoveredModels = withTimeout(90_000L) {
+                    discovery.availableModels(context.filesDir.resolve("opencode-discovery").apply { mkdirs() })
+                }
+                prices = try {
+                    OpenCodePrices.fetch(discoveredModels)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyMap()
+                }
+                progress = if (prices.isEmpty()) "Prices unavailable. Only explicit free IDs are marked."
+                    else "Public Models.dev rates. Your plan and actual charges may differ."
+            } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                progress = "Model discovery timed out. Refresh to retry."
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                progress = if (key != null && !added) "Cannot add account. Check provider ID and existing credentials."
+                    else "Could not refresh OpenCode. Check the installation and network."
+            } finally {
+                busy = false
+            }
+        }
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -2345,25 +2395,20 @@ private fun OpenCodeInstallerCard() {
             )
             Text(progress, style = MaterialTheme.typography.bodySmall)
             if (installed) {
-                OutlinedButton(
-                    enabled = !busy,
-                    onClick = {
-                        scope.launch {
-                            busy = true
-                            try {
-                                val workspace = context.filesDir.resolve("opencode-discovery").apply { mkdirs() }
-                                accounts = discovery.authenticatedProviders(workspace)
-                                discoveredModels = discovery.availableModels(workspace)
-                                progress = "Account and model discovery completed"
-                            } catch (error: Exception) {
-                                progress = error.message ?: "OpenCode discovery failed"
-                            } finally {
-                                busy = false
-                            }
-                        }
-                    },
-                ) { Text("Refresh OpenCode accounts and models") }
-                Text("Account output: " + accounts.joinToString(" ").take(200),
+                Text("Add an API key to OpenCode’s Ubuntu credential file. Existing accounts are preserved. OAuth uses Ubuntu Terminal: opencode auth login.")
+                OutlinedTextField(value = providerId, onValueChange = { providerId = it },
+                    enabled = !busy, singleLine = true, label = { Text("Provider ID") })
+                OutlinedTextField(value = apiKey, onValueChange = { apiKey = it },
+                    enabled = !busy, singleLine = true, label = { Text("Provider API key") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Password))
+                OutlinedButton(enabled = !busy && apiKey.isNotBlank() && providerId.isNotBlank(),
+                    onClick = { refresh(apiKey.trim()) }) { Text("Sign in with API key") }
+                OutlinedButton(enabled = !busy, onClick = { refresh() }) {
+                    Text("Refresh OpenCode accounts and models")
+                }
+                Text("Local accounts (keys unverified): " + accounts.joinToString().ifEmpty { "None listed" },
                     style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("All", "Free", "Paid", "Unknown").forEach { tier ->
@@ -2381,7 +2426,7 @@ private fun OpenCodeInstallerCard() {
                     "Unknown" -> OpenCodeModelCost.UNKNOWN
                     else -> null
                 }
-                val visibleModels = OpenCodeModelPricing.filter(discoveredModels, selectedTier)
+                val visibleModels = OpenCodeModelPricing.filter(discoveredModels, selectedTier, prices)
                 if (visibleModels.isEmpty()) {
                     Text("No models in this category. Paid status is shown only when pricing is verified.",
                         style = MaterialTheme.typography.bodySmall)
@@ -2401,58 +2446,12 @@ private fun OpenCodeInstallerCard() {
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text((if (selectedModel == modelId) "✓ " else "") + modelId,
+                        Text((if (selectedModel == modelId) "✓ " else "") + modelId + " · " +
+                            OpenCodeModelPricing.classify(modelId, prices[modelId]).displayLabel(),
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 selectedModel?.let { Text("Selected model: $it", style = MaterialTheme.typography.bodySmall) }
-                OutlinedButton(
-                    enabled = !busy,
-                    onClick = {
-                        scope.launch {
-                            busy = true
-                            loginOutput = "Starting OpenCode authentication…"
-                            try {
-                                val workspace = context.filesDir.resolve("opencode-discovery").apply { mkdirs() }
-                                val output = mutableListOf<String>()
-                                val exitCode = withTimeout(90_000L) {
-                                    OpenCodeProotLauncher(installer).run(
-                                        com.jarves.mh.runtime.RuntimeLaunchConfig(
-                                            com.jarves.mh.runtime.OpenCodeCli.loginCommand().first(),
-                                            com.jarves.mh.runtime.OpenCodeCli.loginCommand().drop(1),
-                                            emptyMap(),
-                                        ),
-                                        workspace,
-                                    ) { line ->
-                                        if (line.isNotBlank()) {
-                                            output += line.take(500)
-                                            loginOutput = output.takeLast(8).joinToString("\n")
-                                        }
-                                    }
-                                }
-                                loginOutput = output.takeLast(8).joinToString("\n") +
-                                    if (exitCode == 0) "\nLogin command finished. Checking connected providers…" else "\nLogin exited: $exitCode"
-                                if (exitCode == 0) {
-                                    accounts = discovery.authenticatedProviders(workspace)
-                                    progress = if (accounts.isNotEmpty()) "OpenCode account status refreshed" else "No authenticated providers found; check login in Ubuntu Terminal"
-                                }
-                            } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
-                                loginOutput += "\nLogin needs interactive terminal input. Open Ubuntu Terminal and run opencode auth login."
-                            } catch (error: Exception) {
-                                loginOutput = error.message ?: "Unable to start OpenCode login"
-                            } finally {
-                                busy = false
-                            }
-                        }
-                    },
-                ) { Text("Sign in to OpenCode") }
-                if (loginOutput.isNotBlank()) {
-                    Text(loginOutput, style = MaterialTheme.typography.bodySmall)
-                }
-                Text("If the provider asks for interactive input, finish login in Ubuntu Terminal with opencode auth login.",
-                    style = MaterialTheme.typography.bodySmall)
-                Text("Paid models require verified pricing data. Selected models are saved for chat runtime; verify routing with a real chat.",
-                    style = MaterialTheme.typography.bodySmall)
             }
             Button(
                 enabled = !busy && !installed,
