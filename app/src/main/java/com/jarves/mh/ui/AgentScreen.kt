@@ -109,6 +109,7 @@ import com.jarves.mh.network.ConnectionValidation
 import com.jarves.mh.network.DiscoveredModel
 import com.jarves.mh.network.ModelDiscoveryResult
 import com.jarves.mh.runtime.AntigravityAuthStatus
+import com.jarves.mh.runtime.RuntimeInstaller
 import com.jarves.mh.ui.theme.PocketBlue
 import com.jarves.mh.ui.theme.PocketOrange
 import kotlinx.coroutines.launch
@@ -1020,6 +1021,10 @@ fun AgentScreen(
                     }
                 }
             }
+
+            // OpenCode is installable independently; it is not selectable for chat
+            // until the dedicated OpenCode session bridge is ready.
+            item { OpenCodeInstallerCard() }
 
             // ── 2. Primary Configuration Card (Antigravity OR Provider) ──
             item {
@@ -2298,3 +2303,54 @@ private fun defaultModelsForProvider(kind: ProviderKind, context: android.conten
     ) else emptyList()
 }
 
+
+/**
+ * One-tap OpenCode installation in the shared Ubuntu runtime. Installation does
+ * not change the active coding agent or misroute chat to another CLI.
+ */
+@Composable
+private fun OpenCodeInstallerCard() {
+    val context = LocalContext.current
+    val installer = remember(context) { RuntimeInstaller(context) }
+    val scope = rememberCoroutineScope()
+    var installed by remember { mutableStateOf(installer.isOpenCodeInstalled()) }
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf("OpenCode CLI is not installed") }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("OpenCode CLI", style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (installed) "Installed — chat integration is coming next"
+                else "Install OpenCode in the shared Ubuntu runtime",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(progress, style = MaterialTheme.typography.bodySmall)
+            Button(
+                enabled = !busy && !installed,
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        try {
+                            installer.ensureOpenCodeInstalled { update ->
+                                progress = update.message
+                            }
+                            installed = installer.isOpenCodeInstalled()
+                            progress = if (installed) "OpenCode installed successfully" else "Installation could not be verified"
+                        } catch (error: Exception) {
+                            progress = error.message ?: "OpenCode installation failed"
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (busy) "Installing…" else if (installed) "Installed" else "Install OpenCode")
+            }
+        }
+    }
+}
