@@ -279,6 +279,9 @@ class RuntimeInstaller(private val context: Context) {
      * This entry point is intentionally independent of AgentKind until the
      * session bridge and all exhaustive agent selectors support OpenCode.
      */
+    fun isOpenCodeInstalled(): Boolean =
+        isInstalled() && File(rootfs, OpenCodeCli.executable.removePrefix("/")).canExecute()
+
     suspend fun ensureOpenCodeInstalled(
         onProgress: suspend (RuntimeInstallProgress) -> Unit,
     ) {
