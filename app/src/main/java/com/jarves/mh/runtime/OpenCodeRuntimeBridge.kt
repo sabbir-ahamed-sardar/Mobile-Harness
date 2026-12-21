@@ -31,8 +31,8 @@ internal class OpenCodeRuntimeBridge(
     private val eventBus = MutableSharedFlow<RuntimeEvent>(extraBufferCapacity = 128)
     override val events = eventBus.asSharedFlow()
     private val workspaceRoot = File(context.filesDir, "workspaces")
-    private var active: Job? = null
-    private var activeId: String? = null
+    @Volatile private var active: Job? = null
+    @Volatile private var activeId: String? = null
 
     override suspend fun startSession(
         projectId: String,
