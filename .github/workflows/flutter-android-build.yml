@@ -1,0 +1,44 @@
+name: Flutter Android build fallback
+
+on:
+  workflow_dispatch:
+    inputs:
+      flutter_project:
+        description: 'Relative path to Flutter project in this repository'
+        required: true
+        default: 'flutter_app'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Flutter project path
+        env:
+          PROJECT: ${{ inputs.flutter_project }}
+        run: |
+          case "$PROJECT" in
+            /*|*..*|*//*|'') echo 'Invalid relative project path' >&2; exit 1;;
+          esac
+          test -f "$PROJECT/pubspec.yaml" || { echo 'pubspec.yaml not found' >&2; exit 1; }
+          echo "FLUTTER_PROJECT=$PROJECT" >> "$GITHUB_ENV"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Fetch Flutter dependencies
+        working-directory: ${{ env.FLUTTER_PROJECT }}
+        run: flutter pub get
+      - name: Build Android APK
+        working-directory: ${{ env.FLUTTER_PROJECT }}
+        run: flutter build apk --release
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-release-apk
+          path: ${{ env.FLUTTER_PROJECT }}/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
