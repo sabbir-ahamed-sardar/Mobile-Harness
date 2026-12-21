@@ -2328,6 +2328,7 @@ private fun OpenCodeInstallerCard() {
     var loginOutput by remember { mutableStateOf("") }
     var discoveredModels by remember { mutableStateOf<List<String>>(emptyList()) }
     var modelFilter by remember { mutableStateOf("All") }
+    var showAllModels by remember { mutableStateOf(false) }
     val modelPreferences = remember(context) { context.getSharedPreferences("opencode_model_selection", android.content.Context.MODE_PRIVATE) }
     var selectedModel by remember { mutableStateOf(modelPreferences.getString("model_id", null)) }
     Surface(
@@ -2385,7 +2386,14 @@ private fun OpenCodeInstallerCard() {
                     Text("No models in this category. Paid status is shown only when pricing is verified.",
                         style = MaterialTheme.typography.bodySmall)
                 }
-                visibleModels.take(15).forEach { modelId ->
+                if (visibleModels.size > 15) {
+                    Text("Showing ${if (showAllModels) visibleModels.size else 15} of ${visibleModels.size} models",
+                        style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { showAllModels = !showAllModels }) {
+                        Text(if (showAllModels) "Show fewer models" else "Show all models")
+                    }
+                }
+                (if (showAllModels) visibleModels else visibleModels.take(15)).forEach { modelId ->
                     OutlinedButton(
                         onClick = {
                             selectedModel = modelId
