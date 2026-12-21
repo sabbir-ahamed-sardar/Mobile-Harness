@@ -274,6 +274,33 @@ class RuntimeInstaller(private val context: Context) {
         onProgress(RuntimeInstallProgress(str(R.string.rt_install_ready, agent.localizedTitle(context)), 1f))
     }
 
+    /**
+     * Install the OpenCode CLI in the existing Ubuntu ARM64 guest.
+     * This entry point is intentionally independent of AgentKind until the
+     * session bridge and all exhaustive agent selectors support OpenCode.
+     */
+    suspend fun ensureOpenCodeInstalled(
+        onProgress: suspend (RuntimeInstallProgress) -> Unit,
+    ) {
+        val runtime = installedRuntime()
+        val binary = File(rootfs, OpenCodeCli.executable.removePrefix("/"))
+        if (binary.canExecute()) {
+            onProgress(RuntimeInstallProgress("OpenCode already installed", 1f))
+            return
+        }
+        runGuestCommand(
+            proot = runtime.proot,
+            command = "set -e; command -v npm >/dev/null || { echo 'npm is required' >&2; exit 1; }; mkdir -p /root/.local/bin; npm install --global --prefix /root/.local opencode-ai@latest; /root/.local/bin/opencode --version",
+            displayCommand = "Install OpenCode CLI",
+            fraction = 0.2f,
+            timeoutMs = 600_000L,
+            onProgress = onProgress,
+            failureMessage = "OpenCode installation failed",
+        )
+        check(binary.canExecute()) { "OpenCode executable was not created" }
+        onProgress(RuntimeInstallProgress("OpenCode CLI installed", 1f))
+    }
+
     fun isAgentInstalled(agent: com.jarves.mh.model.AgentKind): Boolean {
         return when (agent) {
             com.jarves.mh.model.AgentKind.CLAUDE_CODE -> {
