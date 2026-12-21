@@ -381,6 +381,11 @@ fun PocketDevApp(viewModel: MainViewModel = viewModel()) {
                 onSelectAgent = viewModel::chooseOnboardingAgent,
                 onToggleTheme = viewModel::toggleTheme,
             )
+        state.startupStage == StartupStage.MODEL_SETUP && state.agentKind == AgentKind.OPENCODE ->
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 48.dp)) {
+                item { Button(onClick = viewModel::skipOnboarding) { Text("Continue to Mobile Harness") } }
+                item { OpenCodeAccountCard() }
+            }
         state.startupStage == StartupStage.MODEL_SETUP -> ProviderSetupScreen(
             initial = state.provider,
             onboarding = true,
@@ -4206,6 +4211,9 @@ private fun ApiStatusChip(state: AppUiState, onSettings: () -> Unit, onPing: () 
     val agentTitle = state.agentKind.localizedTitle()
     val providerTitle = state.provider.kind.localizedTitle()
     val providerLabel = when {
+        state.agentKind == AgentKind.OPENCODE ->
+            LocalContext.current.getSharedPreferences("opencode_model_selection", android.content.Context.MODE_PRIVATE)
+                .getString("model_id", null) ?: agentTitle
         state.agentKind == AgentKind.ANTIGRAVITY ->
             state.antigravityModel.ifBlank { agentTitle }
         state.provider.model.isNotBlank() -> state.provider.model
@@ -4779,7 +4787,7 @@ private fun WorkspaceScreen(
                         )
                         // Agent first so it always stays visible; a long chat title is cut with "…".
                         Text(
-                            "${if (state.agentKind == AgentKind.ANTIGRAVITY) state.agentKind.localizedTitle() else state.provider.kind.localizedTitle()} · ${activeChat?.localizedTitle() ?: stringResource(R.string.tab_chat)}",
+                            "${if (state.agentKind in listOf(AgentKind.ANTIGRAVITY, AgentKind.OPENCODE)) state.agentKind.localizedTitle() else state.provider.kind.localizedTitle()} · ${activeChat?.localizedTitle() ?: stringResource(R.string.tab_chat)}",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

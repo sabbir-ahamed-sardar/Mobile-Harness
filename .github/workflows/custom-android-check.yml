@@ -41,3 +41,27 @@ jobs:
           name: mobile-harness-custom-debug
           path: app/build/outputs/apk/online/debug/*.apk
           if-no-files-found: error
+      - name: Verify custom debug identity and record APK metadata
+        id: verify_apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk=app/build/outputs/apk/online/debug/app-online-debug.apk
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep -F "package: name='com.sabbir.mobileharness'" "$RUNNER_TEMP/badging"
+          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certs"
+          signer=$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/certs")
+          [[ "$signer" =~ ^[0-9a-f]{64}$ ]]
+          hash=$(sha256sum "$apk" | cut -d ' ' -f1)
+          size=$(stat -c %s "$apk")
+          echo "name=apk-$size-$hash-signer-$signer" >> "$GITHUB_OUTPUT"
+          echo "APK $size bytes, SHA-256 $hash, signing certificate SHA-256 $signer" | tee "$RUNNER_TEMP/apk-info.txt" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$signer" != a2a6951fe8b17c4cbea1a95e989c7ebde9f76de8063f2d50576923691e7f2513 ]]; then
+            echo "::warning::Different signer from Debugging 01. This APK cannot update that installation."
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.verify_apk.outputs.name }}
+          path: ${{ runner.temp }}/apk-info.txt
+          if-no-files-found: error

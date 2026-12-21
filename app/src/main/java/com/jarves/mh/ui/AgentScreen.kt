@@ -1034,14 +1034,11 @@ fun AgentScreen(
                 }
             }
 
-            // OpenCode is installable independently; it is not selectable for chat
-            // until the dedicated OpenCode session bridge is ready.
-            item { OpenCodeInstallerCard() }
-
-            // ── 2. Primary Configuration Card (Antigravity OR Provider) ──
             item {
                 if (!viewedAgentInstalled || viewedAgent != state.agentKind) {
                     // Installation/selection guidance is shown directly below the tabs.
+                } else if (state.agentKind == AgentKind.OPENCODE) {
+                    OpenCodeAccountCard()
                 } else if (state.agentKind == AgentKind.ANTIGRAVITY) {
                     AgentAntigravityCard(
                         state = state,
@@ -2316,16 +2313,12 @@ private fun defaultModelsForProvider(kind: ProviderKind, context: android.conten
 }
 
 
-/**
- * One-tap OpenCode installation in the shared Ubuntu runtime. Installation does
- * not change the active coding agent or misroute chat to another CLI.
- */
 @Composable
-private fun OpenCodeInstallerCard() {
+internal fun OpenCodeAccountCard() {
     val context = LocalContext.current
     val installer = remember(context) { RuntimeInstaller(context) }
     val scope = rememberCoroutineScope()
-    var installed by remember { mutableStateOf(installer.isOpenCodeInstalled()) }
+    val installed = remember(installer) { installer.isOpenCodeInstalled() }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(if (installed) "Refresh to list accounts and models" else "OpenCode CLI is not installed") }
     val discovery = remember(installer) { OpenCodeAccountService(OpenCodeProotLauncher(installer)) }
@@ -2452,28 +2445,6 @@ private fun OpenCodeInstallerCard() {
                     }
                 }
                 selectedModel?.let { Text("Selected model: $it", style = MaterialTheme.typography.bodySmall) }
-            }
-            Button(
-                enabled = !busy && !installed,
-                onClick = {
-                    scope.launch {
-                        busy = true
-                        try {
-                            installer.ensureOpenCodeInstalled { update ->
-                                progress = update.message
-                            }
-                            installed = installer.isOpenCodeInstalled()
-                            progress = if (installed) "OpenCode installed successfully" else "Installation could not be verified"
-                        } catch (error: Exception) {
-                            progress = error.message ?: "OpenCode installation failed"
-                        } finally {
-                            busy = false
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (busy) "Installing…" else if (installed) "Installed" else "Install OpenCode")
             }
         }
     }

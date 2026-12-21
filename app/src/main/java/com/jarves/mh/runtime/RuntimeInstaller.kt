@@ -406,6 +406,14 @@ class RuntimeInstaller(private val context: Context) {
             ?.takeIf { isAgentInstalled(com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS) }
             ?.let { put(com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS, it) }
 
+        if (isOpenCodeInstalled()) {
+            val version = runCatching {
+                JSONObject(File(rootfs, "root/.local/lib/node_modules/opencode-ai/package.json").readText())
+                    .getString("version")
+            }.getOrDefault("npm")
+            put(com.jarves.mh.model.AgentKind.OPENCODE, version)
+        }
+
         agyMarker.readTextOrNull()
             ?.trim()
             ?.takeIf { it.isNotEmpty() && File(rootfs, AGY_GUEST_PATH.removePrefix("/")).canExecute() }
