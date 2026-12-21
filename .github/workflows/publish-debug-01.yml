@@ -1,0 +1,39 @@
+name: Publish Debugging 01 APK release
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/custom-harness-agents-toolchains
+    paths:
+      - .github/workflows/publish-debug-01.yml
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified Debugging 01 artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p artifact
+          gh run download 50763732906 --repo "${{ github.repository }}" --name mobile-harness-custom-debug --dir artifact
+          find artifact -type f -maxdepth 2 -print
+          apk="$(find artifact -type f -name '*.apk' -print -quit)"
+          test -n "$apk"
+          cp "$apk" Mobile-Harness-Custom-Debug-01.apk
+          sha256sum Mobile-Harness-Custom-Debug-01.apk
+      - name: Publish APK as GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create debug-01 Mobile-Harness-Custom-Debug-01.apk \
+            --repo "${{ github.repository }}" \
+            --target "0cc9f183e427e18745f7a36067c91af8b0329371" \
+            --title "Mobile Harness Custom — Debugging 01" \
+            --notes "Verified Android CI debug build from run 50763732906. OpenCode chat integration is not complete; use for device testing." \
+            --prerelease
