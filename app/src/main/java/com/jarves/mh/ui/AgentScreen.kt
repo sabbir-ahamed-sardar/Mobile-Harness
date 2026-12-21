@@ -2326,7 +2326,8 @@ private fun OpenCodeInstallerCard() {
     var accounts by remember { mutableStateOf<List<String>>(emptyList()) }
     var discoveredModels by remember { mutableStateOf<List<String>>(emptyList()) }
     var modelFilter by remember { mutableStateOf("All") }
-    var selectedModel by remember { mutableStateOf<String?>(null) }
+    val modelPreferences = remember(context) { context.getSharedPreferences("opencode_model_selection", android.content.Context.MODE_PRIVATE) }
+    var selectedModel by remember { mutableStateOf(modelPreferences.getString("model_id", null)) }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -2384,7 +2385,10 @@ private fun OpenCodeInstallerCard() {
                 }
                 visibleModels.take(15).forEach { modelId ->
                     OutlinedButton(
-                        onClick = { selectedModel = modelId },
+                        onClick = {
+                            selectedModel = modelId
+                            modelPreferences.edit().putString("model_id", modelId).apply()
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text((if (selectedModel == modelId) "✓ " else "") + modelId,
