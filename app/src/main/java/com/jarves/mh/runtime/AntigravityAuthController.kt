@@ -203,7 +203,7 @@ class AntigravityAuthController(
                     if (running.isAlive) running.destroy()
                     // Confirm the sign-in works the way tasks use agy: headless,
                     // without a terminal, before calling the account connected.
-                    if (verifySignIn(runtime) == AntigravitySignInCheck.SIGNED_OUT) {
+                    if (verifySignIn(runtime) != AntigravitySignInCheck.SIGNED_IN) {
                         onSignedInChanged(false, null)
                         mutableState.value = AntigravityAuthState(
                             AntigravityAuthStatus.ERROR,
