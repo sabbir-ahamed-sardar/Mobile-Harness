@@ -28,6 +28,21 @@ private class BuiltInAgentDriver(
     override val capabilities: Set<AgentCapability>,
 ) : AgentDriver
 
+/**
+ * OpenCode installation adapter. Kept separate from the selectable AgentKind registry
+ * until the OpenCode chat bridge is implemented; exposing it as a selectable agent
+ * before then would route chat through the wrong runtime.
+ */
+internal class OpenCodeInstallDriver {
+    fun isInstalled(installer: RuntimeInstaller): Boolean =
+        installer.isOpenCodeInstalled()
+
+    suspend fun install(
+        installer: RuntimeInstaller,
+        onProgress: suspend (RuntimeInstallProgress) -> Unit,
+    ) = installer.ensureOpenCodeInstalled(onProgress)
+}
+
 /** Single selection point for agent runtimes. Adding an agent does not change existing bridges. */
 class AgentRegistry(drivers: List<AgentDriver>) {
     private val byId = drivers.associateBy { it.kind.stableId }
