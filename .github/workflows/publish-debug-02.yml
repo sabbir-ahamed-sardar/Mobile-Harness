@@ -1,0 +1,81 @@
+name: Publish update-compatible Debugging 02
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Configure Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+      - name: Install build dependencies
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "cmake;3.22.1" "ndk;28.2.13676358"
+      - name: Restore signing key and verify it matches Debugging 01
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MH_UPLOAD_KEYSTORE_BASE64 }}
+          MH_UPLOAD_STORE_PASSWORD: ${{ secrets.MH_UPLOAD_STORE_PASSWORD }}
+          MH_UPLOAD_KEY_ALIAS: ${{ secrets.MH_UPLOAD_KEY_ALIAS }}
+          MH_UPLOAD_KEY_PASSWORD: ${{ secrets.MH_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Set MH_UPLOAD_KEYSTORE_BASE64 secret}"
+          : "${MH_UPLOAD_STORE_PASSWORD:?Set MH_UPLOAD_STORE_PASSWORD secret}"
+          : "${MH_UPLOAD_KEY_ALIAS:?Set MH_UPLOAD_KEY_ALIAS secret}"
+          : "${MH_UPLOAD_KEY_PASSWORD:?Set MH_UPLOAD_KEY_PASSWORD secret}"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "MH_UPLOAD_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          keytool -exportcert -keystore "$RUNNER_TEMP/upload.jks" -storepass "$MH_UPLOAD_STORE_PASSWORD" -alias "$MH_UPLOAD_KEY_ALIAS" -file "$RUNNER_TEMP/cert.der"
+          actual=$(sha256sum "$RUNNER_TEMP/cert.der" | awk '{print $1}')
+          expected=a2a6951fe8b17c4cbea1a95e989c7ebde9f76de8063f2d50576923691e7f2513
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::Signing certificate differs from Debugging 01; refusing to publish."
+            exit 1
+          fi
+      - name: Unit tests
+        env:
+          MH_UPLOAD_STORE_PASSWORD: ${{ secrets.MH_UPLOAD_STORE_PASSWORD }}
+          MH_UPLOAD_KEY_ALIAS: ${{ secrets.MH_UPLOAD_KEY_ALIAS }}
+          MH_UPLOAD_KEY_PASSWORD: ${{ secrets.MH_UPLOAD_KEY_PASSWORD }}
+        run: bash ./gradlew :app:testOnlineDebugUnitTest -PmhMatchUploadSigning=true -PappVersionCode=13 -PappVersionName=1.0.12-debug02
+      - name: Build signed Debugging 02
+        env:
+          MH_UPLOAD_STORE_PASSWORD: ${{ secrets.MH_UPLOAD_STORE_PASSWORD }}
+          MH_UPLOAD_KEY_ALIAS: ${{ secrets.MH_UPLOAD_KEY_ALIAS }}
+          MH_UPLOAD_KEY_PASSWORD: ${{ secrets.MH_UPLOAD_KEY_PASSWORD }}
+        run: bash ./gradlew :app:assembleOnlineDebug -PmhMatchUploadSigning=true -PappVersionCode=13 -PappVersionName=1.0.12-debug02
+      - name: Verify APK certificate, identity and version
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/online/debug/app-online-debug.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/signing.txt"
+          grep -Fi 'a2a6951fe8b17c4cbea1a95e989c7ebde9f76de8063f2d50576923691e7f2513' "$RUNNER_TEMP/signing.txt"
+          "$tools/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.sabbir.mobileharness' versionCode='13'" "$RUNNER_TEMP/badging.txt"
+          cp "$apk" Mobile-Harness-Custom-Debug-02.apk
+          sha256sum Mobile-Harness-Custom-Debug-02.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-harness-custom-debug-02
+          path: Mobile-Harness-Custom-Debug-02.apk
+      - name: Publish Debugging 02 prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create debug-02 Mobile-Harness-Custom-Debug-02.apk --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Mobile Harness Custom — Debugging 02" --notes "Signed update-compatible build; signing certificate verified against Debugging 01." --prerelease
