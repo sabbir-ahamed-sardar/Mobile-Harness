@@ -110,6 +110,8 @@ import com.jarves.mh.network.DiscoveredModel
 import com.jarves.mh.network.ModelDiscoveryResult
 import com.jarves.mh.runtime.AntigravityAuthStatus
 import com.jarves.mh.runtime.OpenCodeAccountService
+import com.jarves.mh.runtime.OpenCodeModelCost
+import com.jarves.mh.runtime.OpenCodeModelPricing
 import com.jarves.mh.runtime.OpenCodeProotLauncher
 import com.jarves.mh.runtime.RuntimeInstaller
 import com.jarves.mh.ui.theme.PocketBlue
@@ -2369,14 +2371,16 @@ private fun OpenCodeInstallerCard() {
                         }
                     }
                 }
-                val visibleModels = discoveredModels.filter { modelId ->
-                    val free = modelId.endsWith(":free", true) || modelId.endsWith("-free", true)
-                    when (modelFilter) {
-                        "Free" -> free
-                        "Paid" -> false
-                        "Unknown" -> !free
-                        else -> true
-                    }
+                val selectedTier = when (modelFilter) {
+                    "Free" -> OpenCodeModelCost.FREE
+                    "Paid" -> OpenCodeModelCost.PAID
+                    "Unknown" -> OpenCodeModelCost.UNKNOWN
+                    else -> null
+                }
+                val visibleModels = OpenCodeModelPricing.filter(discoveredModels, selectedTier)
+                if (visibleModels.isEmpty()) {
+                    Text("No models in this category. Paid status is shown only when pricing is verified.",
+                        style = MaterialTheme.typography.bodySmall)
                 }
                 visibleModels.take(15).forEach { modelId ->
                     OutlinedButton(
