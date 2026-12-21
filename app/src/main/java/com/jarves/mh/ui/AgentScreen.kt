@@ -890,6 +890,7 @@ fun AgentScreen(
                                     AgentKind.ANTIGRAVITY -> "Antigravity"
                                     AgentKind.DEEPSEEK_HARNESS -> "DeepSeek"
                                     AgentKind.CLAUDE_CODE -> "Claude Code"
+                                    AgentKind.OPENCODE -> "OpenCode"
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
@@ -985,6 +986,7 @@ fun AgentScreen(
                                 AgentKind.CLAUDE_CODE -> R.string.agent_title_claude
                                 AgentKind.DEEPSEEK_HARNESS -> R.string.agent_title_deepseek
                                 AgentKind.ANTIGRAVITY -> R.string.agent_title_antigravity
+                                AgentKind.OPENCODE -> R.string.agent_title_opencode
                             },
                         )
                         Spacer(Modifier.height(8.dp))
