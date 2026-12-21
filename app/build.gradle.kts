@@ -127,6 +127,13 @@ android {
 
     buildTypes {
         debug {
+            // Use the existing upload certificate for update-compatible debug APKs when explicitly requested.
+            if (providers.gradleProperty("mhMatchUploadSigning").orNull == "true") {
+                check(hasUploadSigning) {
+                    "mhMatchUploadSigning requires all MH_UPLOAD_STORE_FILE, MH_UPLOAD_STORE_PASSWORD, MH_UPLOAD_KEY_ALIAS and MH_UPLOAD_KEY_PASSWORD variables."
+                }
+                signingConfig = signingConfigs.getByName("upload")
+            }
             buildConfigField(
                 "String",
                 "TEST_OPENROUTER_API_KEY",
