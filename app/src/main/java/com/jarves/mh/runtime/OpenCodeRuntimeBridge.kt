@@ -31,6 +31,7 @@ internal class OpenCodeRuntimeBridge(
     private val eventBus = MutableSharedFlow<RuntimeEvent>(extraBufferCapacity = 128)
     override val events = eventBus.asSharedFlow()
     private val workspaceRoot = File(context.filesDir, "workspaces")
+    private val modelPreferences = context.getSharedPreferences("opencode_model_selection", Context.MODE_PRIVATE)
     @Volatile private var active: Job? = null
     @Volatile private var activeId: String? = null
 
@@ -61,7 +62,9 @@ internal class OpenCodeRuntimeBridge(
                 OpenCodeProotLauncher(installer).session().run(
                     workspace = workspace,
                     prompt = prompt,
-                    model = provider.model.takeIf { '/' in it },
+                    model = modelPreferences.getString("model_id", null)
+                        ?.takeIf { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._:/+-]*")) }
+                        ?: provider.model.takeIf { it.contains('/') },
                     onText = { eventBus.emit(RuntimeEvent.AssistantDelta(id, it)) },
                 )
                 eventBus.emit(RuntimeEvent.SessionCompleted(id))
