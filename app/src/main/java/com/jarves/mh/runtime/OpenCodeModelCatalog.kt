@@ -31,6 +31,24 @@ internal object OpenCodeModelPricing {
         ) OpenCodeModelCost.FREE else OpenCodeModelCost.UNKNOWN
     }
 
+    /**
+     * Use provider-supplied per-token USD rates only when both directions are known.
+     * Missing, negative or non-finite rates must never be labelled free or paid.
+     * An explicit free model identifier remains free without a pricing response.
+     */
+    fun classifyFromRates(modelId: String, inputUsdPerToken: Double?, outputUsdPerToken: Double?): OpenCodeModelCost {
+        if (classify(modelId) == OpenCodeModelCost.FREE) return OpenCodeModelCost.FREE
+        if (inputUsdPerToken == null || outputUsdPerToken == null ||
+            !inputUsdPerToken.isFinite() || !outputUsdPerToken.isFinite() ||
+            inputUsdPerToken < 0.0 || outputUsdPerToken < 0.0
+        ) return OpenCodeModelCost.UNKNOWN
+        return if (inputUsdPerToken == 0.0 && outputUsdPerToken == 0.0) {
+            OpenCodeModelCost.FREE
+        } else {
+            OpenCodeModelCost.PAID
+        }
+    }
+
     fun filter(
         models: List<String>,
         cost: OpenCodeModelCost?,
