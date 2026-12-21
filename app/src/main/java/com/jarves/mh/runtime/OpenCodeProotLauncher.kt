@@ -5,7 +5,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 
 /**
  * Launches OpenCode inside the installed Ubuntu guest using the same PRoot
@@ -29,11 +32,14 @@ internal class OpenCodeProotLauncher(private val installer: RuntimeInstaller) {
         )
         // readLine() blocks in native I/O; cancellation must terminate the guest
         // process to unblock the reader rather than waiting for another line.
-        val cancellationHandle = currentCoroutineContext()[Job]?.invokeOnCompletion(
-            onCancelling = true,
-            invokeImmediately = true,
+        val cancellationWatcher = CoroutineScope(currentCoroutineContext()).launch(
+            start = CoroutineStart.UNDISPATCHED,
         ) {
-            if (process.isAlive) process.destroyForcibly()
+            try {
+                awaitCancellation()
+            } finally {
+                if (process.isAlive) process.destroyForcibly()
+            }
         }
         try {
             process.inputStream.bufferedReader().use { reader ->
@@ -45,7 +51,7 @@ internal class OpenCodeProotLauncher(private val installer: RuntimeInstaller) {
             }
             process.waitFor()
         } finally {
-            cancellationHandle?.dispose()
+            cancellationWatcher.cancel()
             if (process.isAlive) process.destroyForcibly()
         }
     }
