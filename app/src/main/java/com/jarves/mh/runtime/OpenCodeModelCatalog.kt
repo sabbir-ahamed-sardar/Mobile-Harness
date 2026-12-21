@@ -37,3 +37,10 @@ internal object OpenCodeModelPricing {
         classify(it, prices[it]) == cost
     }
 }
+
+/** Labels used by the model picker. No cost inference from provider names. */
+internal fun OpenCodeModelCost.displayLabel(): String = when (this) {
+    OpenCodeModelCost.FREE -> "Free"
+    OpenCodeModelCost.PAID -> "Paid"
+    OpenCodeModelCost.UNKNOWN -> "Price unknown"
+}
