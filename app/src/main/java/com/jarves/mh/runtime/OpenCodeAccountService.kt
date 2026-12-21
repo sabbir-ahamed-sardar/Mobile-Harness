@@ -2,12 +2,21 @@ package com.jarves.mh.runtime
 
 import java.io.File
 
+/** Removes terminal escape sequences and empty lines from authentication status output. */
+internal object OpenCodeAuthOutput {
+    private val ansi = Regex("\\u001B\\[[0-?]*[ -/]*[@-~]")
+
+    fun clean(lines: List<String>): List<String> = lines
+        .map { ansi.replace(it, "").trim() }
+        .filter { it.isNotEmpty() }
+}
+
 /** Runs read-only OpenCode account and model discovery in the installed guest. */
 internal class OpenCodeAccountService(
     private val launcher: OpenCodeProotLauncher,
 ) {
     suspend fun authenticatedProviders(workspace: File): List<String> =
-        capture(workspace, OpenCodeCli.authListCommand())
+        OpenCodeAuthOutput.clean(capture(workspace, OpenCodeCli.authListCommand()))
 
     suspend fun availableModels(workspace: File, provider: String? = null): List<String> =
         OpenCodeModelCatalog.parse(capture(workspace, OpenCodeCli.modelsCommand(provider)))
