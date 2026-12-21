@@ -81,6 +81,12 @@ enum class AgentKind(
         "Google's official coding agent · Google account",
         "39.9 MB",
     ),
+    OPENCODE(
+        "opencode",
+        "OpenCode CLI",
+        "Open-source coding agent · provider login and model selection",
+        "Installed via npm",
+    ),
     ;
 
     companion object {
