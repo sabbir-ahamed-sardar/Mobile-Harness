@@ -55,4 +55,15 @@ class OpenCodeModelCatalogTest {
         assertEquals(listOf("opencode/unspecified"),
             OpenCodeModelPricing.filter(models, OpenCodeModelCost.UNKNOWN, prices))
     }
+    @Test
+    fun providerRatesRequireCompleteValidData() {
+        val model = "opencode/example"
+        assertEquals(OpenCodeModelCost.FREE, OpenCodeModelPricing.classifyFromRates(model, 0.0, 0.0))
+        assertEquals(OpenCodeModelCost.PAID, OpenCodeModelPricing.classifyFromRates(model, 0.0, 0.00001))
+        assertEquals(OpenCodeModelCost.UNKNOWN, OpenCodeModelPricing.classifyFromRates(model, null, 0.0))
+        assertEquals(OpenCodeModelCost.UNKNOWN, OpenCodeModelPricing.classifyFromRates(model, -1.0, 0.0))
+        assertEquals(OpenCodeModelCost.UNKNOWN, OpenCodeModelPricing.classifyFromRates(model, Double.NaN, 0.0))
+        assertEquals(OpenCodeModelCost.FREE, OpenCodeModelPricing.classifyFromRates("openrouter/example:free", null, null))
+    }
+
 }
