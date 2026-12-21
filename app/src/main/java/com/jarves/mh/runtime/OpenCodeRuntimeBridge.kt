@@ -52,7 +52,12 @@ internal class OpenCodeRuntimeBridge(
         active = scope.launch {
             eventBus.emit(RuntimeEvent.SessionStarted(id))
             try {
-                workspace.mkdirs()
+                check(installer.isOpenCodeInstalled()) {
+                    "OpenCode CLI is not installed. Install OpenCode before starting chat."
+                }
+                check(workspace.isDirectory || workspace.mkdirs()) {
+                    "Cannot create project workspace"
+                }
                 OpenCodeProotLauncher(installer).session().run(
                     workspace = workspace,
                     prompt = prompt,
