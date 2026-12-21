@@ -22,6 +22,16 @@ import kotlinx.coroutines.launch
  * OpenCode chat bridge. Existing agent bridges remain unchanged.
  * OpenCode manages its own provider authentication inside the guest.
  */
+/** Validates both stored and fallback model IDs before passing them to the CLI. */
+internal object OpenCodeModelSelection {
+    private val validModelId = Regex("[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._:/+-]*")
+
+    fun resolve(savedModel: String?, fallbackModel: String?): String? =
+        sequenceOf(savedModel, fallbackModel)
+            .mapNotNull { it?.trim()?.takeIf(validModelId::matches) }
+            .firstOrNull()
+}
+
 internal class OpenCodeRuntimeBridge(
     context: Context,
     private val fileChanges: RuntimeBridge,
@@ -62,9 +72,10 @@ internal class OpenCodeRuntimeBridge(
                 OpenCodeProotLauncher(installer).session().run(
                     workspace = workspace,
                     prompt = prompt,
-                    model = modelPreferences.getString("model_id", null)
-                        ?.takeIf { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._:/+-]*")) }
-                        ?: provider.model.takeIf { it.contains('/') },
+                    model = OpenCodeModelSelection.resolve(
+                        modelPreferences.getString("model_id", null),
+                        provider.model,
+                    ),
                     onText = { eventBus.emit(RuntimeEvent.AssistantDelta(id, it)) },
                 )
                 eventBus.emit(RuntimeEvent.SessionCompleted(id))
