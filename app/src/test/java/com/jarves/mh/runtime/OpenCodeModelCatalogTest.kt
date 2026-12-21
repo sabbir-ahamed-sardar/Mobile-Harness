@@ -22,6 +22,14 @@ class OpenCodeModelCatalogTest {
     }
 
     @Test
+    fun stripsAnsiColorCodesFromCliModelList() {
+        assertEquals(
+            listOf("openrouter/example:free"),
+            OpenCodeModelCatalog.parse(listOf("\u001B[32mopenrouter/example:free\u001B[0m")),
+        )
+    }
+
+    @Test
     fun rejectsUnqualifiedAndUnsafeNames() {
         assertEquals(
             emptyList<String>(),
