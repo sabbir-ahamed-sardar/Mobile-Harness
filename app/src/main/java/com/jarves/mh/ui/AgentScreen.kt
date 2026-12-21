@@ -109,6 +109,8 @@ import com.jarves.mh.network.ConnectionValidation
 import com.jarves.mh.network.DiscoveredModel
 import com.jarves.mh.network.ModelDiscoveryResult
 import com.jarves.mh.runtime.AntigravityAuthStatus
+import com.jarves.mh.runtime.OpenCodeAccountService
+import com.jarves.mh.runtime.OpenCodeProotLauncher
 import com.jarves.mh.runtime.RuntimeInstaller
 import com.jarves.mh.ui.theme.PocketBlue
 import com.jarves.mh.ui.theme.PocketOrange
@@ -2318,6 +2320,10 @@ private fun OpenCodeInstallerCard() {
     var installed by remember { mutableStateOf(installer.isOpenCodeInstalled()) }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf("OpenCode CLI is not installed") }
+    val discovery = remember(installer) { OpenCodeAccountService(OpenCodeProotLauncher(installer)) }
+    var accounts by remember { mutableStateOf<List<String>>(emptyList()) }
+    var discoveredModels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var modelFilter by remember { mutableStateOf("All") }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -2331,6 +2337,52 @@ private fun OpenCodeInstallerCard() {
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(progress, style = MaterialTheme.typography.bodySmall)
+            if (installed) {
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            try {
+                                val workspace = context.filesDir.resolve("opencode-discovery").apply { mkdirs() }
+                                accounts = discovery.authenticatedProviders(workspace)
+                                discoveredModels = discovery.availableModels(workspace)
+                                progress = "Account and model discovery completed"
+                            } catch (error: Exception) {
+                                progress = error.message ?: "OpenCode discovery failed"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                ) { Text("Refresh OpenCode accounts and models") }
+                Text("Account output: " + accounts.joinToString(" ").take(200),
+                    style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("All", "Free", "Paid", "Unknown").forEach { tier ->
+                        OutlinedButton(onClick = { modelFilter = tier },
+                            enabled = modelFilter != tier,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 2.dp)) {
+                            Text(tier, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                val visibleModels = discoveredModels.filter { modelId ->
+                    val free = modelId.endsWith(":free", true) || modelId.endsWith("-free", true)
+                    when (modelFilter) {
+                        "Free" -> free
+                        "Paid" -> false
+                        "Unknown" -> !free
+                        else -> true
+                    }
+                }
+                visibleModels.take(15).forEach { modelId ->
+                    Text(modelId, style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Paid models require verified pricing data. Model selection and login actions are not wired yet.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
             Button(
                 enabled = !busy && !installed,
                 onClick = {
