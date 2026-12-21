@@ -8,7 +8,7 @@ package com.jarves.mh.runtime
  * to installing the OpenCode agent.
  */
 internal object OpenCodeCli {
-    const val executable = "/root/.opencode/bin/opencode"
+    const val executable = "/root/.local/bin/opencode"
 
     /** Argument arrays avoid shell interpolation of user-controlled workspace/model text. */
     fun versionCommand(): List<String> = listOf(executable, "--version")
@@ -25,6 +25,6 @@ internal object OpenCodeCli {
         val selectedModel = model?.trim()?.takeIf(String::isNotEmpty)
         return listOf(executable, "run") +
             (selectedModel?.let { listOf("--model", it) } ?: emptyList()) +
-            listOf("--", prompt)
+            listOf(prompt)
     }
 }
