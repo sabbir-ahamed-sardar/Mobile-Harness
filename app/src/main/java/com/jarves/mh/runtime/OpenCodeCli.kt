@@ -20,6 +20,12 @@ internal object OpenCodeCli {
 
     fun authListCommand(): List<String> = listOf(executable, "auth", "list")
 
+    /** Structured event output for the future OpenCode session bridge. */
+    fun runJsonCommand(prompt: String, model: String? = null): List<String> {
+        val command = runCommand(prompt, model)
+        return command.take(2) + listOf("--format", "json") + command.drop(2)
+    }
+
     fun runCommand(prompt: String, model: String? = null): List<String> {
         require(prompt.isNotBlank()) { "Prompt cannot be blank" }
         val selectedModel = model?.trim()?.takeIf(String::isNotEmpty)
